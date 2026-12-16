@@ -173,8 +173,8 @@ function initExhaustiveDraw() {
     }
     const value = state.pool.shift();
     state.drawn.push(value);
-    statusEl.textContent = `Estratto: ${value}`;
     updateStatus();
+    statusEl.textContent = `Estratto: ${value} — rimasti ${state.pool.length}.`;
   }
 
   function reset() {
@@ -241,7 +241,8 @@ function initTargetedDraw() {
 
   function shuffle() {
     const key = classSelect.value;
-    const list = key && classes[key] ? classes[key] : [];
+    const absent = new Set(document.getElementById('targeted-absent').value.split(/\r?\n/).map(x => x.trim()).filter(Boolean));
+    const list = key && classes[key] ? classes[key].filter(name => !absent.has(name)) : [];
     if (!list.length) {
       statusEl.textContent = 'Nessun nome in elenco. Apri la gestione classi.';
       renderChips(outputEl, []);
@@ -271,7 +272,7 @@ function initTargetedDraw() {
     renderChips(outputEl, state.drawn);
   }
 
-  classSelect.addEventListener('change', loadSelectedClass);
+  classSelect.addEventListener('change', () => { state.pool = []; state.drawn = []; renderChips(outputEl, []); loadSelectedClass(); });
   openManagerBtn?.addEventListener('click', () => {
     selectTool('docente', 'class-manager');
     document.getElementById('class-manager')?.scrollIntoView({ behavior: 'smooth' });
@@ -358,6 +359,7 @@ function initClassManager() {
       statusEl.textContent = 'Nessuna classe da eliminare.';
       return;
     }
+    if (!confirm(`Eliminare la classe ${key}?`)) return;
     delete classes[key];
     saveClasses(classes);
     statusEl.textContent = `Classe "${key}" eliminata.`;
@@ -380,7 +382,7 @@ function initGroupGenerator() {
   const remainderSelect = document.getElementById('groups-remainder-mode');
   const generateBtn = document.getElementById('groups-generate');
   const reshuffleBtn = document.getElementById('groups-reshuffle');
-  const reloadBtn = document.getElementById('groups-reload');
+  const reloadBtn = document.getElementById('groups-copy');
   const openManagerBtn = document.getElementById('groups-open-manager');
   const statusEl = document.getElementById('groups-status');
   const outputEl = document.getElementById('groups-output');
@@ -404,7 +406,8 @@ function initGroupGenerator() {
   function getSelectedNames() {
     const key = classSelect.value;
     if (!key || !classes[key]) return [];
-    return classes[key];
+    const absent = new Set(document.getElementById('groups-absent').value.split(/\r?\n/).map(x => x.trim()).filter(Boolean));
+    return classes[key].filter(name => !absent.has(name));
   }
 
   function getRemainderMode() {
@@ -431,7 +434,7 @@ function initGroupGenerator() {
     if (remainderMode === 'distribute' && baseGroups > 0) {
       let index = 0;
       for (let g = 0; g < baseGroups; g += 1) {
-        const extra = g < remainder ? 1 : 0;
+        const extra = Math.floor(remainder / baseGroups) + (g < remainder % baseGroups ? 1 : 0);
         const groupSize = size + extra;
         groups.push(shuffled.slice(index, index + groupSize));
         index += groupSize;
@@ -447,22 +450,29 @@ function initGroupGenerator() {
 
   function generate(useLast = false) {
     const size = Number(sizeInput.value);
-    if (!Number.isFinite(size) || size <= 0) {
+    if (!Number.isInteger(size) || size <= 0) {
       statusEl.textContent = 'Inserisci una dimensione valida per i gruppi.';
       renderGroups(outputEl, []);
       return;
     }
-    const list = useLast && lastList.length ? lastList : getSelectedNames();
+    const list = getSelectedNames();
     if (!list.length) {
       statusEl.textContent = 'Seleziona una classe con almeno un nome.';
       renderGroups(outputEl, []);
       return;
     }
     lastList = list;
-    const groups = buildGroups(list, Math.max(1, Math.floor(size)));
+    let groups;
+    if (document.getElementById('groups-mode').value === 'count') {
+      const count = Math.floor(size);
+      if (count > list.length) { statusEl.textContent = 'Il numero di gruppi non può superare quello dei presenti.'; return; }
+      const shuffled = shuffleArray([...list]);
+      groups = Array.from({ length: count }, () => []);
+      shuffled.forEach((name, i) => groups[i % count].push(name));
+    } else groups = buildGroups(list, Math.max(1, Math.floor(size)));
     const remainderMode = getRemainderMode();
     const mode = remainderMode === 'distribute' ? 'Distribuiti gli avanzi' : 'Gruppo finale più piccolo se necessario';
-    statusEl.textContent = `Creati ${groups.length} gruppi da ${size}. ${mode}.`;
+    statusEl.textContent = `Creati ${groups.length} gruppi con ${list.length} presenti. ${mode}.`;
     renderGroups(outputEl, groups);
   }
 
@@ -477,7 +487,11 @@ function initGroupGenerator() {
   });
   generateBtn.addEventListener('click', () => generate(false));
   reshuffleBtn.addEventListener('click', () => generate(true));
-  reloadBtn.addEventListener('click', reloadClasses);
+  reloadBtn.addEventListener('click', async () => {
+    const groups = [...outputEl.querySelectorAll('.group-card')].map(card => `${card.querySelector('.group-title').textContent}: ${[...card.querySelectorAll('.chip')].map(chip => chip.textContent).join(', ')}`).join('\n');
+    if (!groups) { statusEl.textContent = 'Genera prima i gruppi.'; return; }
+    try { await navigator.clipboard.writeText(groups); statusEl.textContent = 'Gruppi copiati.'; } catch (_) { statusEl.textContent = 'Copia automatica non disponibile.'; }
+  });
   openManagerBtn?.addEventListener('click', () => {
     selectTool('docente', 'class-manager');
     document.getElementById('class-manager')?.scrollIntoView({ behavior: 'smooth' });
@@ -500,12 +514,13 @@ function initGradeConverter() {
   const resultEl = document.getElementById('grade-result');
   const notesEl = document.getElementById('grade-notes');
   const meterEl = document.getElementById('grade-meter');
+  const rounding = document.getElementById('grade-round');
 
   function update() {
     const score = Number(scoreInput.value);
     const max = Number(maxInput.value);
     const adjust = Number(adjustInput.value);
-    if (!Number.isFinite(score) || !Number.isFinite(max) || max <= 0) {
+    if (scoreInput.value === '' || maxInput.value === '' || !Number.isFinite(score) || !Number.isFinite(max) || max <= 0 || score < 0 || score > max) {
       resultEl.textContent = 'Inserisci valori validi.';
       meterEl.style.width = '0%';
       return;
@@ -513,11 +528,13 @@ function initGradeConverter() {
     let grade = (score * 10) / max + (Number.isFinite(adjust) ? adjust : 0);
     const percentage = Math.max(0, Math.min((grade / 10) * 100, 100));
     meterEl.style.width = `${percentage}%`;
-    resultEl.textContent = `Voto: ${grade.toFixed(2)} / 10`;
-    notesEl.textContent = `Rapporto ${score}/${max} con fattore ${adjust || 0}.`;
+    const step = Number(rounding.value);
+    const rounded = Math.round((grade + Number.EPSILON) / step) * step;
+    resultEl.textContent = `Voto: ${rounded.toFixed(2)} / 10`;
+    notesEl.textContent = `Formula: (${score} ÷ ${max}) × 10 + ${adjust || 0}. ${grade < 0 || grade > 10 ? 'Il risultato è fuori dalla scala 0–10.' : ''}`;
   }
 
-  [scoreInput, maxInput, adjustInput].forEach((el) => el.addEventListener('input', update));
+  [scoreInput, maxInput, adjustInput, rounding].forEach((el) => el.addEventListener('input', update));
   update();
 }
 
@@ -556,7 +573,6 @@ function escapeQuotes(text) {
 function buildFormScript(inputText, options) {
   const { title, quizMode, limitCheckbox, limitValue } = options;
   const questions = parseQuiz(inputText);
-  const formId = 'LIEL2N2RL8FM0Y3S';
   const quizFlag = quizMode ? 'true' : 'false';
   const lines = [
     'function myFunction() {',
@@ -569,32 +585,32 @@ function buildFormScript(inputText, options) {
     if (!q.options.length) {
       lines.push('  var item = form.addParagraphTextItem();');
       lines.push(`  item.setTitle("${escapedQuestion}");`);
-      lines.push('  item.setPoints(1);');
+      if (quizMode) lines.push('  item.setPoints(1);');
       lines.push('  item.setRequired(true);');
       return;
     }
 
     const correctCount = q.options.filter((o) => o.correct).length;
-    if (correctCount === 1) {
+    if (correctCount === 1 || (!quizMode && correctCount === 0)) {
       lines.push('  var item = form.addMultipleChoiceItem();');
     } else {
       lines.push('  var item = form.addCheckboxItem();');
     }
 
     const choices = q.options
-      .map((o) => `item.createChoice("${escapeQuotes(o.text)}", ${o.correct ? 'true' : 'false'})`)
+      .map((o) => quizMode ? `item.createChoice("${escapeQuotes(o.text)}", ${o.correct ? 'true' : 'false'})` : `item.createChoice("${escapeQuotes(o.text)}")`)
       .join(', ');
 
     lines.push(`  item.setTitle("${escapedQuestion}").setChoices([${choices}]);`);
-    lines.push('  item.setPoints(1);');
+    if (quizMode) lines.push('  item.setPoints(1);');
     lines.push('  item.setRequired(true);');
 
-    if (limitCheckbox && correctCount !== 1) {
+    if (limitCheckbox && correctCount !== 1 && (quizMode || correctCount > 1)) {
       lines.push(`  item.setValidation(FormApp.createCheckboxValidation().requireSelectAtMost(${limitValue}).build());`);
     }
   });
 
-  lines.push(`  Logger.log("Form created: https://docs.google.com/forms/d/${formId}/edit");`);
+  lines.push('  Logger.log(form.getEditUrl());');
   lines.push('}');
 
   latestScript = lines.join('\n');
@@ -618,18 +634,35 @@ function initFormConverter() {
       previewEl.innerHTML = '<p class="tiny">Nessuna domanda rilevata.</p>';
       return;
     }
-    const list = questions
-      .map((q, idx) => {
-        const opts = q.options
-          .map((o) => `<li>${o.correct ? '✅ ' : ''}${o.text}</li>`)
-          .join('');
-        return `<div class="question"><strong>${idx + 1}. ${q.question}</strong>${opts ? `<ul>${opts}</ul>` : '<p class="tiny">Risposta aperta</p>'}</div>`;
-      })
-      .join('');
-    previewEl.innerHTML = list;
+    previewEl.replaceChildren();
+    questions.forEach((q, idx) => {
+      const item = document.createElement('div');
+      item.className = 'question';
+      const title = document.createElement('strong');
+      title.textContent = `${idx + 1}. ${q.question}`;
+      item.append(title);
+      const list = document.createElement('ul');
+      q.options.forEach((option) => { const li = document.createElement('li'); li.textContent = `${option.correct ? '✓ ' : ''}${option.text}`; list.append(li); });
+      if (q.options.length) item.append(list);
+      else { const info = document.createElement('p'); info.textContent = 'Risposta aperta'; item.append(info); }
+      previewEl.append(item);
+    });
   }
 
   function convert() {
+    const questionsBefore = parseQuiz(textArea.value);
+    const errors = [];
+    if (!questionsBefore.length) errors.push('Inserisci almeno una domanda numerata.');
+    questionsBefore.forEach((q, i) => {
+      if (!q.question) errors.push(`Domanda ${i + 1}: manca il testo.`);
+      if (q.options.some(o => !o.text)) errors.push(`Domanda ${i + 1}: una risposta è vuota.`);
+      if (quizModeInput.checked && q.options.length && !q.options.some(o => o.correct)) errors.push(`Domanda ${i + 1}: indica almeno una risposta corretta con *.`);
+      if (limitCheckbox.checked && q.options.filter(o => o.correct).length > Number(limitValueInput.value)) errors.push(`Domanda ${i + 1}: il limite è inferiore al numero di risposte corrette.`);
+    });
+    if (limitCheckbox.checked && (!Number.isInteger(Number(limitValueInput.value)) || Number(limitValueInput.value) < 1)) errors.push('Il limite deve essere un intero positivo.');
+    const errorEl = document.getElementById('form-errors'); errorEl.hidden = !errors.length; errorEl.textContent = errors.join(' ');
+    renderPreview(questionsBefore);
+    if (errors.length) { latestScript = ''; outputEl.textContent = 'Correggi gli errori prima di generare lo script.'; return false; }
     const { script, questions } = buildFormScript(textArea.value, {
       title: titleInput.value || 'Untitled Form',
       quizMode: quizModeInput.checked,
@@ -638,11 +671,13 @@ function initFormConverter() {
     });
     outputEl.textContent = script;
     renderPreview(questions);
+    return true;
   }
 
   function copyScript() {
-    if (!latestScript) convert();
-    navigator.clipboard?.writeText(latestScript).then(() => {
+    if (!convert()) return;
+    if (!navigator.clipboard) { outputEl.textContent += '\n// Copia automatica non disponibile; seleziona il testo.'; return; }
+    navigator.clipboard.writeText(latestScript).then(() => {
       outputEl.textContent = `${latestScript}\n// Copiato negli appunti.`;
     }).catch(() => {
       outputEl.textContent = `${latestScript}\n// Copia non riuscita.`;
@@ -650,7 +685,7 @@ function initFormConverter() {
   }
 
   function downloadScript() {
-    if (!latestScript) convert();
+    if (!convert()) return;
     const blob = new Blob([latestScript], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -685,6 +720,7 @@ function initTimer() {
   let remaining = 0;
   let mode = 'Pronto';
   let running = false;
+  let deadline = 0;
 
   function format(seconds) {
     const m = String(Math.floor(seconds / 60)).padStart(2, '0');
@@ -700,38 +736,27 @@ function initTimer() {
     toggleBtn.textContent = running ? 'Pausa' : 'Avvia';
   }
 
-  function startPhase(newMode, minutes) {
-    mode = newMode;
-    totalSeconds = Math.max(1, Math.round(minutes * 60));
-    remaining = totalSeconds;
-    if (timerId) clearInterval(timerId);
-    timerId = setInterval(() => {
-      remaining -= 1;
-      if (remaining <= 0) {
-        clearInterval(timerId);
-        running = false;
-        if (mode === 'Studio') {
-          startPhase('Pausa', Number(breakInput.value || 5));
-          running = true;
-        } else {
-          mode = 'Completato';
-          remaining = 0;
-        }
-      }
-      updateDisplay();
-    }, 1000);
-    running = true;
+  function tick() {
+    remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    if (!remaining) {
+      clearInterval(timerId);
+      if (mode === 'Studio') {
+        mode = 'Pausa';
+        totalSeconds = Math.max(1, Math.round(Number(breakInput.value || 5) * 60));
+        remaining = totalSeconds;
+        deadline = Date.now() + remaining * 1000;
+        timerId = setInterval(tick, 250);
+      } else { running = false; mode = 'Completato'; }
+    }
     updateDisplay();
   }
-
   function toggle() {
-    if (running) {
-      clearInterval(timerId);
-      running = false;
-      updateDisplay();
-      return;
-    }
-    startPhase('Studio', Number(focusInput.value || 25));
+    if (running) { tick(); clearInterval(timerId); running = false; updateDisplay(); return; }
+    if (mode === 'Pronto' || mode === 'Completato') { mode = 'Studio'; totalSeconds = Math.max(1, Math.round(Number(focusInput.value || 25) * 60)); remaining = totalSeconds; }
+    deadline = Date.now() + remaining * 1000;
+    running = true;
+    timerId = setInterval(tick, 250);
+    updateDisplay();
   }
 
   function reset() {
@@ -760,6 +785,9 @@ function initAverageCalculator() {
   const resultEl = document.getElementById('avg-result');
 
   const entries = [];
+  let editing = -1;
+  const cancelBtn = document.getElementById('avg-cancel');
+  function cancelEdit() { editing = -1; addBtn.textContent = 'Aggiungi'; cancelBtn.hidden = true; gradeInput.value = ''; weightInput.value = '1'; }
 
   function render() {
     listEl.innerHTML = '';
@@ -772,15 +800,13 @@ function initAverageCalculator() {
     const weighted = entries.reduce((acc, e) => acc + e.grade * e.weight, 0);
     const average = weighted / (totalWeight || 1);
     entries.forEach((e, idx) => {
-      const chip = document.createElement('span');
-      chip.className = 'chip';
-      chip.textContent = `${e.grade} (x${e.weight})`;
-      chip.title = 'Clicca per rimuovere';
-      chip.addEventListener('click', () => {
-        entries.splice(idx, 1);
-        render();
-      });
-      listEl.appendChild(chip);
+      const row = document.createElement('span'); row.className = 'chip';
+      const label = document.createElement('span'); label.textContent = `${e.grade} (×${e.weight})`;
+      const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'inline-action'; edit.textContent = 'Modifica'; edit.setAttribute('aria-label', `Modifica voto ${e.grade}`);
+      edit.addEventListener('click', () => { editing = idx; gradeInput.value = e.grade; weightInput.value = e.weight; addBtn.textContent = 'Salva modifica'; cancelBtn.hidden = false; gradeInput.focus(); });
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'inline-action'; remove.textContent = 'Rimuovi'; remove.setAttribute('aria-label', `Rimuovi voto ${e.grade}`);
+      remove.addEventListener('click', () => { entries.splice(idx, 1); cancelEdit(); render(); });
+      row.append(label, edit, remove); listEl.appendChild(row);
     });
     resultEl.textContent = `Media: ${average.toFixed(2)} / 10`;
   }
@@ -796,17 +822,20 @@ function initAverageCalculator() {
       resultEl.textContent = 'Inserisci un peso positivo.';
       return;
     }
-    entries.push({ grade, weight });
-    gradeInput.value = '';
+    if (editing >= 0) entries[editing] = { grade, weight };
+    else entries.push({ grade, weight });
+    cancelEdit();
     render();
   }
 
   function clearAll() {
     entries.length = 0;
+    cancelEdit();
     render();
   }
 
   addBtn.addEventListener('click', add);
+  cancelBtn.addEventListener('click', cancelEdit);
   clearBtn.addEventListener('click', clearAll);
   render();
 }
@@ -816,13 +845,14 @@ function parseInBase(value, base) {
   const symbols = '0123456789ABCDEF';
   const clean = value.trim().toUpperCase();
   if (!clean) throw new Error('Inserisci un numero.');
-  if (base < 2 || base > 16) throw new Error('Base fuori range 2-16.');
+  if (!Number.isInteger(base) || base < 2 || base > 16) throw new Error('La base deve essere un intero tra 2 e 16.');
   let negative = false;
   let idx = 0;
   if (clean[0] === '-') {
     negative = true;
     idx = 1;
   }
+  if (idx === clean.length) throw new Error('Inserisci almeno una cifra.');
   let total = 0n;
   for (; idx < clean.length; idx += 1) {
     const ch = clean[idx];
@@ -835,7 +865,7 @@ function parseInBase(value, base) {
 
 function toBaseString(value, base) {
   const symbols = '0123456789ABCDEF';
-  if (base < 2 || base > 16) throw new Error('Base fuori range 2-16.');
+  if (!Number.isInteger(base) || base < 2 || base > 16) throw new Error('La base deve essere un intero tra 2 e 16.');
   let n = value;
   if (n === 0n) return '0';
   const negative = n < 0;
@@ -872,7 +902,13 @@ function initBaseConverter() {
       const toBase = Number(toEl.value);
       const valueBig = parseInBase(inputEl.value, fromBase);
       const converted = toBaseString(valueBig, toBase);
-      outputEl.textContent = `${inputEl.value.trim()} (base ${fromBase}) = ${converted} (base ${toBase})`;
+      const digits = inputEl.value.trim().replace(/^-/, '').toUpperCase().split('');
+      const steps = digits.map((digit, i) => `${digit} × ${fromBase}^${digits.length - i - 1}`).join(' + ');
+      let quotient = valueBig < 0n ? -valueBig : valueBig;
+      const divisions = [];
+      while (quotient > 0n) { const remainder = quotient % BigInt(toBase); const next = quotient / BigInt(toBase); divisions.push(`${quotient} ÷ ${toBase} = ${next}, resto ${remainder.toString(Number(toBase)).toUpperCase()}`); quotient = next; }
+      if (!divisions.length) divisions.push('0 si rappresenta con 0 in ogni base.');
+      outputEl.textContent = `${inputEl.value.trim()} (base ${fromBase}) = ${converted} (base ${toBase})\nScomposizione${valueBig < 0n ? ' (valore assoluto)' : ''}: ${steps} = ${valueBig < 0n ? -valueBig : valueBig} in base 10.\nDivisioni successive (leggi i resti dal basso):\n${divisions.join('\n')}`;
       renderTable(valueBig);
     } catch (err) {
       outputEl.textContent = err.message;
@@ -881,6 +917,7 @@ function initBaseConverter() {
   }
 
   function swap() {
+    try { inputEl.value = toBaseString(parseInBase(inputEl.value, Number(fromEl.value)), Number(toEl.value)); } catch (err) { outputEl.textContent = err.message; return; }
     const a = fromEl.value;
     fromEl.value = toEl.value;
     toEl.value = a;
@@ -889,6 +926,29 @@ function initBaseConverter() {
 
   runBtn.addEventListener('click', convert);
   swapBtn.addEventListener('click', swap);
+}
+
+// Passaggi in colonna sui valori assoluti; la riduzione del segno è esplicita.
+function binaryColumn(a, b, operation) {
+  const second = operation === 'sub' ? -b : b;
+  const abs = n => n < 0n ? -n : n;
+  const sameSign = (a < 0n) === (second < 0n);
+  let x = abs(a), y = abs(second);
+  if (!sameSign && x < y) [x, y] = [y, x];
+  const left = x.toString(2), right = y.toString(2), width = Math.max(left.length, right.length);
+  let carry = 0; const steps = [];
+  for (let i = 0; i < width; i += 1) {
+    const p = Number((x >> BigInt(i)) & 1n), q = Number((y >> BigInt(i)) & 1n), incoming = carry;
+    if (sameSign) {
+      const sum = p + q + incoming; carry = sum >= 2 ? 1 : 0;
+      steps.push(`Colonna ${i + 1} da destra: ${p} + ${q} + riporto ${incoming} = ${sum.toString(2)}; scrivi ${sum % 2}, riporto ${carry}.`);
+    } else {
+      let diff = p - incoming - q; carry = diff < 0 ? 1 : 0; if (diff < 0) diff += 2;
+      steps.push(`Colonna ${i + 1} da destra: ${p} − ${q} − prestito ${incoming}; scrivi ${diff}, prestito successivo ${carry}.`);
+    }
+  }
+  const result = sameSign ? x + y : x - y;
+  return `Calcolo sui valori assoluti${sameSign ? ' (somma)' : ' (sottrazione del minore dal maggiore)'}:\n  ${left.padStart(width, ' ')}\n${sameSign ? '+' : '−'} ${right.padStart(width, ' ')}\n  ${'─'.repeat(width)}\n  ${result.toString(2)}\n${steps.join('\n')}${sameSign && carry ? '\nIl riporto finale diventa il bit più significativo.' : ''}\nIl segno del risultato segue le regole degli interi.`;
 }
 
 // ----- Operazioni binarie -----
@@ -914,11 +974,12 @@ function initBinOps() {
       } else {
         res = a - b;
       }
+      const column = binaryColumn(a, b, opEl.value);
       outputEl.textContent = [
         `A: ${toBinStr(a)} (${a.toString(10)})`,
         `B: ${toBinStr(b)} (${b.toString(10)})`,
-        `${opEl.value === 'add' ? 'A + B' : 'A - B'} = ${toBinStr(res)} (${res.toString(10)})`
-      ].join('\\n');
+        `${opEl.value === 'add' ? 'A + B' : 'A - B'} = ${toBinStr(res)} (${res.toString(10)})`, '', column
+      ].join('\n');
     } catch (err) {
       outputEl.textContent = err.message;
     }
@@ -949,8 +1010,9 @@ function toComplement2(value, bits) {
 }
 
 function fromComplement2(binStr, bits) {
-  const clean = binStr.replace(/\\s+/g, '');
+  const clean = binStr.replace(/\s+/g, '');
   if (!clean.match(/^[01]+$/)) throw new Error('Inserisci solo bit 0/1.');
+  if (clean.length > bits) throw new Error(`Inserisci al massimo ${bits} bit.`);
   const padded = clean.padStart(bits, clean[0]);
   const unsigned = BigInt('0b' + padded);
   const sign = padded[0] === '1';
@@ -969,13 +1031,15 @@ function initComplementTwo() {
 
   function encode() {
     try {
+      if (!decEl.value.trim()) throw new Error('Inserisci un numero intero.');
       const value = BigInt(decEl.value);
       const bits = Number(bitsEl.value);
-      if (!Number.isFinite(bits) || bits < 2) throw new Error('Bit non validi.');
+      if (!Number.isInteger(bits) || bits < 2 || bits > 64) throw new Error('Scegli un numero intero di bit tra 2 e 64.');
       const bin = toComplement2(value, bits);
       const max = (1n << BigInt(bits - 1)) - 1n;
       const min = -(1n << BigInt(bits - 1));
-      outputEl.textContent = `${value} su ${bits} bit -> ${bin}\\nIntervallo: [${min}, ${max}]`;
+      const steps = value < 0n ? `\nValore assoluto: ${(-value).toString(2).padStart(bits, '0')}\nInverti i bit e aggiungi 1.` : '';
+      outputEl.textContent = `${value} su ${bits} bit → ${bin}\nIntervallo: [${min}, ${max}]${steps}`;
       binEl.value = bin;
     } catch (err) {
       outputEl.textContent = err.message;
@@ -985,11 +1049,11 @@ function initComplementTwo() {
   function decode() {
     try {
       const bits = Number(bitsEl.value);
-      if (!Number.isFinite(bits) || bits < 2) throw new Error('Bit non validi.');
+      if (!Number.isInteger(bits) || bits < 2 || bits > 64) throw new Error('Scegli un numero intero di bit tra 2 e 64.');
       const value = fromComplement2(binEl.value || '', bits);
       const max = (1n << BigInt(bits - 1)) - 1n;
       const min = -(1n << BigInt(bits - 1));
-      outputEl.textContent = `${binEl.value.trim() || '(vuoto)'} su ${bits} bit -> ${value}\\nIntervallo: [${min}, ${max}]`;
+      outputEl.textContent = `${binEl.value.trim() || '(vuoto)'} su ${bits} bit → ${value}\nIntervallo: [${min}, ${max}]`;
       decEl.value = value.toString();
     } catch (err) {
       outputEl.textContent = err.message;
@@ -1012,7 +1076,7 @@ function floatToHex32(value) {
 }
 
 function hexToFloat32(hexOrBin) {
-  let clean = hexOrBin.replace(/\\s+/g, '');
+  let clean = hexOrBin.replace(/\s+/g, '').replace(/^0x/i, '');
   if (clean.length === 32 && /^[01]+$/.test(clean)) {
     // convert binary to hex
     clean = parseInt(clean, 2).toString(16).padStart(8, '0');
@@ -1041,7 +1105,6 @@ function initIeee754() {
   const decBtn = document.getElementById('ieee-decode');
   const outputEl = document.getElementById('ieee-output');
   const bitsContainer = document.getElementById('ieee-bits');
-  const applyBitsBtn = document.getElementById('ieee-apply-bits');
   const bitToggles = [];
 
   function describeBits(hex) {
@@ -1049,7 +1112,14 @@ function initIeee754() {
     const sign = bin.slice(0, 1);
     const exp = bin.slice(1, 9);
     const mant = bin.slice(9);
-    return `Segno: ${sign} | Esponente: ${exp} | Mantissa: ${mant}`;
+    const exponent = parseInt(exp, 2);
+    const fraction = parseInt(mant, 2);
+    let explanation;
+    if (exponent === 255) explanation = fraction ? 'NaN: esponente tutto a 1 e frazione diversa da zero.' : `Infinito ${sign === '1' ? 'negativo' : 'positivo'}.`;
+    else if (exponent === 0 && fraction === 0) explanation = `Zero ${sign === '1' ? 'negativo' : 'positivo'}.`;
+    else if (exponent === 0) explanation = `Subnormale: (−1)^${sign} × (0 + ${fraction}/2²³) × 2⁻¹²⁶`;
+    else explanation = `Esponente: ${exponent} − 127 = ${exponent - 127}\n(−1)^${sign} × (1 + ${fraction}/2²³) × 2^${exponent - 127}`;
+    return `Segno: ${sign} | Esponente: ${exp} | Frazione: ${mant}\n${explanation}`;
   }
 
   function buildBitsUI() {
@@ -1062,14 +1132,19 @@ function initIeee754() {
     Object.entries(rows).forEach(([key, cfg]) => {
       cfg.node.querySelectorAll('.bit-toggle').forEach((el) => el.remove());
       for (let i = 0; i < cfg.count; i += 1) {
-        const span = document.createElement('span');
+        const span = document.createElement('button');
+        span.type = 'button';
         span.className = 'bit-toggle';
+        span.setAttribute('aria-label', `${key === 'sign' ? 'Segno' : key === 'exp' ? 'Esponente' : 'Frazione'}, bit ${i + 1}`);
+        span.setAttribute('aria-pressed', 'false');
         span.dataset.section = key;
         span.dataset.index = i;
         span.textContent = '0';
         span.addEventListener('click', () => {
           const isOn = span.classList.toggle('on');
           span.textContent = isOn ? '1' : '0';
+          span.setAttribute('aria-pressed', String(isOn));
+          applyBits();
         });
         cfg.node.appendChild(span);
         bitToggles.push(span);
@@ -1083,6 +1158,7 @@ function initIeee754() {
       const bit = clean[idx] === '1';
       toggle.classList.toggle('on', bit);
       toggle.textContent = bit ? '1' : '0';
+      toggle.setAttribute('aria-pressed', String(bit));
     });
   }
 
@@ -1092,10 +1168,12 @@ function initIeee754() {
 
   function encode() {
     try {
-      const val = Number(decEl.value);
+      if (!decEl.value.trim()) throw new Error('Inserisci un numero decimale.');
+      const val = Number(decEl.value.replace(',', '.'));
       if (!Number.isFinite(val)) throw new Error('Inserisci un numero decimale valido.');
       const hex = floatToHex32(val);
-      outputEl.textContent = `${val} -> 0x${hex}\n${describeBits(hex)}`;
+      const represented = hexToFloat32(hex);
+      outputEl.textContent = `${val} → 0x${hex}\nValore rappresentato: ${represented}\nDifferenza: ${represented - val}\n${describeBits(hex)}`;
       hexEl.value = hex;
       setBitsFromBinary(hexToBin(hex));
     } catch (err) {
@@ -1106,9 +1184,10 @@ function initIeee754() {
   function decode() {
     try {
       const val = hexToFloat32(hexEl.value);
-      const hex = floatToHex32(val);
+      const input = hexEl.value.replace(/\s+/g, '').replace(/^0x/i, '');
+      const hex = input.length === 32 ? parseInt(input, 2).toString(16).padStart(8, '0') : input.toLowerCase();
       outputEl.textContent = `${hexEl.value.trim()} -> ${hexToBin(hex)}\n${describeBits(hex)}\nValore: ${val}`;
-      decEl.value = val;
+      decEl.value = Object.is(val, -0) ? '-0' : String(val);
       setBitsFromBinary(hexToBin(hex));
     } catch (err) {
       outputEl.textContent = err.message;
@@ -1121,7 +1200,7 @@ function initIeee754() {
       const hex = parseInt(bin, 2).toString(16).padStart(8, '0');
       hexEl.value = hex;
       const val = hexToFloat32(hex);
-      decEl.value = val;
+      decEl.value = Object.is(val, -0) ? '-0' : String(val);
       outputEl.textContent = `${bin}\n${describeBits(hex)}\nValore: ${val}`;
     } catch (err) {
       outputEl.textContent = err.message;
@@ -1131,31 +1210,108 @@ function initIeee754() {
   buildBitsUI();
   encBtn?.addEventListener('click', encode);
   decBtn?.addEventListener('click', decode);
-  applyBitsBtn?.addEventListener('click', applyBits);
 }
 
-// ----- Service worker -----
-function registerServiceWorker() {
-  // Disabilitato: i service worker precedenti hanno causato blocchi.
-  return;
-}
+// ----- Atlante e selettore colori -----
+function initColors() {
+  const names = `aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen`.split(' ');
+  const grid = document.querySelector('#color-grid');
+  const search = document.querySelector('#color-search');
+  const picker = document.querySelector('#color-picker');
+  const hexInput = document.querySelector('#color-hex');
+  const rgbOutput = document.querySelector('#color-rgb');
+  const status = document.querySelector('#color-copy-status');
+  const probe = document.createElement('span');
+  const cards = document.createDocumentFragment();
+  document.body.append(probe);
 
-async function clearServiceWorkersAndCaches() {
-  if (!('serviceWorker' in navigator)) return;
-  try {
-    const regs = await navigator.serviceWorker.getRegistrations();
-    await Promise.all(regs.map((r) => r.unregister()));
-  } catch (err) {
-    console.warn('SW unregister failed', err);
+  function setColor(hex) {
+    const value = hex.toUpperCase();
+    picker.value = value;
+    hexInput.value = value;
+    hexInput.setCustomValidity('');
+    hexInput.removeAttribute('aria-invalid');
+    const parts = [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
+    rgbOutput.textContent = `rgb(${parts.join(', ')})`;
+    status.textContent = '';
   }
-  if (typeof caches !== 'undefined') {
-    try {
-      const keys = await caches.keys();
-      await Promise.all(keys.map((k) => caches.delete(k)));
-    } catch (err) {
-      console.warn('Cache cleanup failed', err);
+
+  const colors = names.map((name) => {
+    probe.style.color = name;
+    const rgb = getComputedStyle(probe).color.match(/\d+/g).slice(0, 3);
+    const hex = '#' + rgb.map((value) => Number(value).toString(16).padStart(2, '0')).join('');
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'color-card';
+    card.setAttribute('aria-label', `Seleziona ${name}, ${hex}`);
+    const swatch = document.createElement('span');
+    swatch.className = 'color-swatch';
+    swatch.style.backgroundColor = name;
+    const label = document.createElement('strong');
+    label.textContent = name;
+    const value = document.createElement('span');
+    value.className = 'tiny';
+    value.textContent = hex.toUpperCase();
+    card.append(swatch, label, value);
+    card.addEventListener('click', () => setColor(hex));
+    cards.append(card);
+    return { name, hex, card };
+  });
+  probe.remove();
+  grid.append(cards);
+
+  function filterColors() {
+    const query = search.value.trim().toLowerCase();
+    let visible = 0;
+    colors.forEach(({ name, hex, card }) => {
+      const matches = name.includes(query) || hex.includes(query);
+      card.hidden = !matches;
+      if (matches) visible += 1;
+    });
+    document.querySelector('#color-count').textContent = `${visible} ${visible === 1 ? 'colore' : 'colori'}`;
+    document.querySelector('#color-empty').hidden = visible !== 0;
+  }
+  picker.addEventListener('input', () => setColor(picker.value));
+  hexInput.addEventListener('input', () => {
+    let hex = hexInput.value.trim();
+    if (/^#?[0-9a-f]{3}$/i.test(hex)) {
+      hex = hex.replace('#', '').split('').map((digit) => digit + digit).join('');
+    } else if (/^#?[0-9a-f]{6}$/i.test(hex)) {
+      hex = hex.replace('#', '');
+    } else {
+      hexInput.setCustomValidity('Inserisci un valore HEX valido.');
+      hexInput.setAttribute('aria-invalid', 'true');
+      return;
     }
-  }
+    // Mantieni il testo digitato mentre si scrive; normalizzalo alla perdita del focus.
+    const typed = hexInput.value;
+    setColor('#' + hex);
+    hexInput.value = typed;
+  });
+  hexInput.addEventListener('blur', () => {
+    if (hexInput.validity.valid) hexInput.value = picker.value.toUpperCase();
+  });
+  document.querySelector('#color-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(picker.value.toUpperCase());
+      status.textContent = 'Valore HEX copiato.';
+    } catch (error) {
+      status.textContent = 'Impossibile copiare automaticamente: seleziona e copia il valore HEX.';
+    }
+  });
+  search.addEventListener('input', filterColors);
+  setColor(picker.value);
+  filterColors();
+}
+
+// ----- Uso offline -----
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+    const status = document.getElementById('offline-status');
+    status.hidden = false;
+    status.textContent = 'Strumenti disponibili anche offline su questo dispositivo.';
+  }).catch((error) => console.warn('Servizio offline non disponibile:', error));
 }
 
 // ----- Init -----
@@ -1173,8 +1329,18 @@ document.addEventListener('DOMContentLoaded', () => {
   initBinOps();
   initComplementTwo();
   initIeee754();
-  clearServiceWorkersAndCaches().finally(() => {
-    registerServiceWorker();
-  });
+  initColors();
+  registerServiceWorker();
   activatePage('studenti');
 });
+
+// Carica gli annunci solo sul sito pubblicato e dopo il caricamento iniziale.
+if (location.protocol === 'https:' || location.protocol === 'http:') {
+  window.addEventListener('load', () => {
+    const script = document.createElement('script');
+    script.async = true;
+    script.crossOrigin = 'anonymous';
+    script.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6244956152734111';
+    document.head.append(script);
+  }, { once: true });
+}

@@ -1,11 +1,9 @@
 <!doctype html>
 <html lang="it">
 <head>
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6244956152734111"
-     crossorigin="anonymous"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0b1021" />
+  <meta name="theme-color" content="#f4f4f1" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icons/icon-192.png" sizes="192x192" />
   <link rel="icon" href="./icons/icon-512.png" sizes="512x512" />
@@ -18,14 +16,13 @@
   <header class="topbar">
     <div class="brand">Edu Tools</div>
     <div class="top-actions">
-      <span class="pill">PWA</span>
+      <button class="btn ghost" id="theme-toggle" type="button">Tema: automatico</button>
     </div>
   </header>
 
   <section class="hero">
     <div>
-      <p class="eyebrow">Raccolta strumenti</p>
-      <h1>Strumenti didattici pronti all'uso</h1>
+      <h1>Strumenti per la scuola</h1><p id="offline-status" class="tiny" role="status" hidden></p>
       <div class="cat-switch">
         <button class="app-card hero-cat active" data-page-btn="studenti">
           <div class="app-icon">🎓</div>
@@ -36,7 +33,7 @@
           <div><strong>Docente</strong></div>
         </button>
       </div>
-      <p class="install-hint">Suggerimento: aggiungi alla schermata Home per l'uso offline.</p>
+
     </div>
   </section>
 
@@ -45,10 +42,10 @@
       <div class="page-head">
         <div>
           <p class="eyebrow">Docente</p>
-          <h2>Seleziona uno strumento</h2>
+          <h2>Strumenti</h2>
         </div>
         <div class="subcat-wrap">
-          <p class="subcat-title">Seleziona una categoria</p>
+
           <div class="subcat-grid">
             <button class="subcat-card active" data-page="docente" data-subcategory="estrazione">
               <span class="subcat-icon">🎲</span>
@@ -63,7 +60,7 @@
               <span class="subcat-text">Automazione</span>
             </button>
           </div>
-          <p class="subcat-title">Seleziona uno strumento</p>
+
         </div>
       </div>
       <div class="app-launcher">
@@ -120,7 +117,7 @@
             </div>
             <span class="chip">Condivise</span>
           </header>
-          <p class="muted">Aggiungi classi e studenti una sola volta. Gli strumenti di estrazione le useranno automaticamente.</p>
+          <p class="muted">Le classi sono salvate nel browser di questo dispositivo. Gli altri strumenti le usano automaticamente.</p>
           <div class="form-grid">
             <label>Classe salvata
               <select id="manager-class-select"></select>
@@ -135,7 +132,7 @@
             <button id="manager-save" class="btn">Salva / aggiorna classe</button>
             <button id="manager-delete" class="btn text">Elimina classe</button>
           </div>
-          <div class="status" id="manager-status">Crea o seleziona una classe.</div>
+          <div class="controls"><button id="classes-export" class="btn ghost" type="button">Esporta classi</button><label class="btn ghost">Importa classi<input id="classes-import" type="file" accept="application/json,.json" hidden></label></div><div class="status" id="manager-status">Crea o seleziona una classe.</div>
         </article>
 
         <article class="tool-card" data-page="docente" data-tool="exhaustive" data-subcategory="estrazione">
@@ -178,6 +175,7 @@
               <button id="targeted-open-manager" class="btn ghost">Apri gestione</button>
             </div>
           </div>
+          <label for="targeted-absent">Assenti (un nome esatto per riga)</label><textarea id="targeted-absent" placeholder="Facoltativo"></textarea>
           <div class="controls">
             <button id="targeted-shuffle" class="btn">Mescola</button>
             <button id="targeted-next" class="btn ghost">Pesca prossimo</button>
@@ -200,7 +198,8 @@
             <label>Classe salvata
               <select id="groups-class-select"></select>
             </label>
-            <label>Numero persone per gruppo
+            <label>Modalità<select id="groups-mode"><option value="size">Persone per gruppo</option><option value="count">Numero di gruppi</option></select></label>
+            <label>Dimensione o numero di gruppi
               <input id="groups-size" type="number" min="1" value="3" />
             </label>
             <label>Gestione resti
@@ -210,13 +209,14 @@
               </select>
             </label>
           </div>
+          <label for="groups-absent">Assenti (un nome esatto per riga)</label><textarea id="groups-absent" placeholder="Facoltativo"></textarea>
           <div class="controls">
             <button id="groups-open-manager" class="btn ghost">Apri gestione classi</button>
           </div>
           <div class="controls">
             <button id="groups-generate" class="btn">Genera gruppi</button>
             <button id="groups-reshuffle" class="btn ghost">Rimescola</button>
-            <button id="groups-reload" class="btn text">Ricarica classi</button>
+            <button id="groups-copy" class="btn text" type="button">Copia gruppi</button>
           </div>
           <div class="status" id="groups-status">Seleziona una classe e scegli la dimensione dei gruppi.</div>
           <div class="groups" id="groups-output"></div>
@@ -238,9 +238,10 @@
             <label>Punteggio max
               <input id="score-max" type="number" value="47" />
             </label>
-            <label>Fattore correttivo
+            <label>Correzione aggiunta al voto
               <input id="score-adjust" type="number" value="0" step="0.1" />
             </label>
+            <label>Arrotondamento<select id="grade-round"><option value="0.01">Due decimali</option><option value="0.1">Decimi</option><option value="0.25">Quarti</option><option value="0.5">Mezzi voti</option><option value="1">Interi</option></select></label>
           </div>
           <div class="meter">
             <div class="meter__bar" id="grade-meter"></div>
@@ -257,7 +258,7 @@
             </div>
             <span class="chip">App Script</span>
           </header>
-          <p class="muted">Incolla il testo del quiz, scegli se attivare la modalità quiz o il limite di risposte e ottieni lo script pronto.</p>
+          <p class="muted">Incolla il quiz numerato. Segna le risposte corrette con *. Converti e controlla l’anteprima; poi incolla lo script in Google Apps Script ed eseguilo autorizzando l’accesso. Trovi il link al modulo nel registro di esecuzione.</p>
           <div class="form-grid">
             <label>Titolo del form
               <input id="form-title" type="text" value="Verifica esempio" />
@@ -292,6 +293,7 @@ C. Blue-fin Tuna
             <button id="form-download" class="btn text">Scarica .gs</button>
           </div>
           <div class="result pre" id="form-output">function myFunction() { /* clicca Converti */ }</div>
+          <div id="form-errors" class="status" role="status" hidden></div>
           <div class="parsed" id="form-preview"></div>
         </article>
       </div>
@@ -301,11 +303,11 @@ C. Blue-fin Tuna
       <div class="page-head">
         <div>
           <p class="eyebrow">Studenti</p>
-          <h2>Seleziona uno strumento</h2>
-          <p class="muted">Subcategorie: tempo, valutazione, calcolo binario.</p>
+          <h2>Strumenti</h2>
+
         </div>
         <div class="subcat-wrap">
-          <p class="subcat-title">Seleziona una categoria</p>
+
           <div class="subcat-grid">
             <button class="subcat-card active" data-page="studenti" data-subcategory="tempo">
               <span class="subcat-icon">⏱️</span>
@@ -319,8 +321,13 @@ C. Blue-fin Tuna
               <span class="subcat-icon">🔢</span>
               <span class="subcat-text">Calcolo binario</span>
             </button>
+            <button class="subcat-card" data-page="studenti" data-subcategory="colori">
+              <span class="subcat-icon">🎨</span>
+              <span class="subcat-text">Colori</span>
+            </button>
+            <button class="subcat-card" data-page="studenti" data-subcategory="informatica"><span class="subcat-icon" aria-hidden="true">💻</span><span class="subcat-text">Informatica</span></button>
           </div>
-          <p class="subcat-title">Seleziona uno strumento</p>
+
         </div>
       </div>
       <div class="app-launcher">
@@ -366,6 +373,18 @@ C. Blue-fin Tuna
             <p class="tiny">Encode/Decode</p>
           </div>
         </button>
+        <button class="app-card" data-page="studenti" data-tool="colori" data-subcategory="colori">
+          <div class="app-icon">🎨</div>
+          <div><strong>Atlante e selettore colori</strong><p class="tiny">Colori CSS, HEX e RGB</p></div>
+        </button>
+        <button class="app-card" data-page="studenti" data-tool="contrasto" data-subcategory="colori">
+          <div class="app-icon" aria-hidden="true">◐</div>
+          <div><strong>Contrasto colori</strong><p class="tiny">Testo e sfondo</p></div>
+        </button>
+<button class="app-card" data-page="studenti" data-tool="logic" data-subcategory="informatica"><div class="app-icon" aria-hidden="true">🔀</div><div><strong>Porte logiche</strong><p class="tiny">Tabelle di verità</p></div></button>
+<button class="app-card" data-page="studenti" data-tool="unicode" data-subcategory="informatica"><div class="app-icon" aria-hidden="true">🔤</div><div><strong>Codifica caratteri</strong><p class="tiny">Unicode e UTF-8</p></div></button>
+<button class="app-card" data-page="studenti" data-tool="subnet" data-subcategory="informatica"><div class="app-icon" aria-hidden="true">🌐</div><div><strong>Subnet IPv4</strong><p class="tiny">Rete e indirizzi</p></div></button>
+<button class="app-card" data-page="studenti" data-tool="practice" data-subcategory="informatica"><div class="app-icon" aria-hidden="true">✏️</div><div><strong>Esercizi</strong><p class="tiny">Basi, complemento e IEEE 754</p></div></button>
       </div>
 
       <div class="tool-panels">
@@ -408,7 +427,7 @@ C. Blue-fin Tuna
             </div>
             <span class="chip">Peso personalizzato</span>
           </header>
-          <p class="muted">Aggiungi voti e pesi per stimare la media. Utile per pianificare gli obiettivi.</p>
+          <p class="muted">Aggiungi voti e pesi. Un voto con peso 2 conta il doppio di un voto con peso 1.</p>
           <div class="form-grid">
             <label>Voto
               <input id="avg-grade" type="number" step="0.1" min="1" max="10" />
@@ -418,7 +437,7 @@ C. Blue-fin Tuna
             </label>
           </div>
           <div class="controls">
-            <button id="avg-add" class="btn">Aggiungi</button>
+            <button id="avg-add" class="btn">Aggiungi</button><button id="avg-cancel" class="btn ghost" type="button" hidden>Annulla modifica</button>
             <button id="avg-clear" class="btn text">Svuota</button>
           </div>
           <div class="chips drawn" id="avg-list"></div>
@@ -433,7 +452,7 @@ C. Blue-fin Tuna
             </div>
             <span class="chip">2-16</span>
           </header>
-          <p class="muted">Inserisci un numero e converti tra basi 2-16. Utile per esercizi e verifiche rapide.</p>
+          <p class="muted">Converti un numero intero tra le basi da 2 a 16.</p>
           <div class="form-grid">
             <label>Numero di partenza
               <input id="baseconv-input" type="text" placeholder="es: 101101 o 7F" />
@@ -461,7 +480,7 @@ C. Blue-fin Tuna
             </div>
             <span class="chip">Bitwise practice</span>
           </header>
-          <p class="muted">Esegui rapidamente somme o sottrazioni tra numeri binari e confronta con il valore decimale.</p>
+          <p class="muted">Somma o sottrai interi binari con segno. I passaggi in colonna usano valori assoluti; non è un calcolo a bit fissi.</p>
           <div class="form-grid">
             <label>Operando A (binario)
               <input id="binops-a" type="text" placeholder="es: 1011" />
@@ -491,7 +510,7 @@ C. Blue-fin Tuna
             </div>
             <span class="chip">Intervallo +/-</span>
           </header>
-          <p class="muted">Verifica la rappresentazione in complemento a 2, l'intervallo e l'eventuale overflow.</p>
+          <p class="muted">Converti tra decimale e complemento a 2. I bit mancanti a sinistra vengono estesi con il bit di segno.</p>
           <div class="form-grid">
             <label>Numero decimale
               <input id="comp2-decimal" type="number" value="-5" />
@@ -518,10 +537,10 @@ C. Blue-fin Tuna
             </div>
             <span class="chip">Encode/Decode</span>
           </header>
-          <p class="muted">Passa da decimale a bit/hex e viceversa per il formato single precision.</p>
+          <p class="muted">Converti un numero in formato IEEE 754 a 32 bit. Modifica i bit per vedere subito il risultato.</p>
           <div class="form-grid">
             <label>Valore decimale
-              <input id="ieee-decimal" type="text" placeholder="es: 6.5 o -2.5" />
+              <input id="ieee-decimal" type="text" placeholder="es: 6,5 o -2,5" />
             </label>
             <label>Bits/hex (32 bit)
               <input id="ieee-hex" type="text" placeholder="es: 40d00000 o 01000000110100000000000000000000" />
@@ -530,15 +549,59 @@ C. Blue-fin Tuna
           <div class="bit-grid" id="ieee-bits">
             <div class="bit-row" data-section="sign"><span class="tiny">Segno</span></div>
             <div class="bit-row" data-section="exp"><span class="tiny">Esponente</span></div>
-            <div class="bit-row" data-section="mant"><span class="tiny">Mantissa</span></div>
+            <div class="bit-row" data-section="mant"><span class="tiny">Frazione</span></div>
           </div>
           <div class="controls">
             <button id="ieee-encode" class="btn">Decimale → IEEE</button>
             <button id="ieee-decode" class="btn ghost">IEEE → Decimale</button>
-            <button id="ieee-apply-bits" class="btn text">Applica bit</button>
+            <button id="ieee-example" class="btn text" type="button">Esempio: −13,25</button>
           </div>
           <div class="result pre" id="ieee-output">Inserisci un valore e premi un'azione.</div>
         </article>
+        <article class="tool-card wide" data-page="studenti" data-tool="colori" data-subcategory="colori">
+          <header><div><p class="eyebrow">Web e grafica</p><h3>Atlante e selettore colori</h3></div></header>
+          <p class="muted">Scegli un colore oppure selezionalo dalla raccolta dei colori CSS.</p>
+          <div class="color-picker-panel">
+            <label for="color-picker">Scegli un colore<input id="color-picker" type="color" value="#6bf4d9"></label>
+            <label for="color-hex">Valore HEX<input id="color-hex" type="text" value="#6BF4D9" maxlength="7" spellcheck="false" aria-describedby="color-hex-help"></label>
+            <div><span class="tiny">RGB</span><div id="color-rgb" class="color-value"></div><div id="color-hsl" class="tiny"></div></div>
+            <div class="controls"><button id="color-copy" class="btn ghost" type="button">Copia HEX</button><button id="color-copy-rgb" class="btn ghost" type="button">Copia RGB</button><button id="color-copy-hsl" class="btn ghost" type="button">Copia HSL</button></div>
+          </div>
+          <p id="color-hex-help" class="tiny">Inserisci un valore esadecimale a 3 o 6 cifre, ad esempio #FF8800.</p>
+          <p id="color-copy-status" class="tiny" role="status" aria-live="polite"></p>
+          <label for="color-search">Cerca nella raccolta</label>
+          <input id="color-search" type="search" placeholder="Nome inglese o valore HEX, ad esempio blue" autocomplete="off">
+          <div class="color-collection-heading"><h4>Colori CSS</h4><span id="color-count" class="tiny" role="status" aria-live="polite"></span></div>
+          <div id="color-grid" class="color-grid"></div>
+          <p id="color-empty" class="muted" hidden>Nessun colore trovato. Prova con un altro nome o valore.</p>
+          <p class="tiny">I nomi sono quelli standard CSS, in inglese. Anche i sinonimi sono inclusi.</p>
+        </article>
+
+<article class="tool-card" data-page="studenti" data-tool="contrasto" data-subcategory="colori">
+  <h3>Contrasto colori</h3>
+  <p class="muted">Scegli i colori del testo e dello sfondo per verificare la leggibilità.</p>
+  <div class="form-grid contrast-controls">
+    <label>Colore del testo <input type="color" id="contrast-color" value="#000000"><output id="contrast-text-value" for="contrast-color">#000000</output></label>
+    <label>Colore dello sfondo <input type="color" id="contrast-background" value="#ffffff"><output id="contrast-background-value" for="contrast-background">#FFFFFF</output></label>
+  </div>
+  <div id="contrast-preview" class="contrast-preview"><strong>Testo di esempio</strong><p>Questo testo mostra il contrasto tra i colori scelti.</p></div>
+  <div id="contrast-result" class="status" role="status" aria-live="polite"></div>
+  <p class="tiny">Il criterio AA richiede almeno 4,5:1 per il testo normale e 3:1 per il testo grande.</p>
+</article>
+
+<article class="tool-card" data-page="studenti" data-tool="logic" data-subcategory="informatica">
+<h3>Porte logiche</h3><p class="muted">Visualizza la tabella di verità per due o tre ingressi (uno per NOT).</p>
+<label>Ingressi<select id="logic-inputs"><option value="2">2 ingressi</option><option value="3">3 ingressi</option></select></label><label>Operazione <select id="logic-op"><option>AND</option><option>OR</option><option>NOT</option><option>XOR</option><option>NAND</option><option>NOR</option></select></label><div id="logic-output" class="parsed"></div>
+</article>
+<article class="tool-card" data-page="studenti" data-tool="unicode" data-subcategory="informatica">
+<h3>Codifica dei caratteri</h3><p class="muted">Ogni riga mostra un punto di codice Unicode e i suoi byte UTF-8.</p><label>Testo<input id="unicode-input" value="Ciao è 🌍" maxlength="100"></label><div id="unicode-output" class="parsed"></div>
+</article>
+<article class="tool-card" data-page="studenti" data-tool="subnet" data-subcategory="informatica">
+<h3>Subnet IPv4</h3><p class="muted">Inserisci un indirizzo IPv4 e un prefisso CIDR.</p><div class="form-grid"><label>Indirizzo IPv4<input id="subnet-ip" value="192.168.1.42"></label><label>Prefisso CIDR<input id="subnet-prefix" type="number" min="0" max="32" value="24"></label></div><div id="subnet-output" class="result pre"></div><p class="tiny">Per /31 e /32 la disponibilità degli indirizzi dipende dall'uso del collegamento.</p>
+</article>
+<article class="tool-card" data-page="studenti" data-tool="practice" data-subcategory="informatica">
+<h3>Esercizi</h3><p class="muted">Risolvi l’esercizio e verifica la risposta.</p><label>Argomento<select id="practice-topic"><option value="base">Conversione in binario</option><option value="comp">Complemento a 2 su 8 bit</option><option value="ieee">IEEE 754 a 32 bit</option></select></label><div id="practice-question" class="status"></div><label>Risposta<input id="practice-answer" autocomplete="off"></label><div class="controls"><button class="btn" id="practice-check">Verifica</button><button class="btn ghost" id="practice-new">Nuovo esercizio</button><button class="btn ghost" id="practice-clue">Suggerimento</button><button class="btn text" id="practice-hint">Mostra soluzione</button></div><div id="practice-result" role="status" class="result pre"></div>
+</article>
       </div>
     </section>
   </main>
@@ -546,10 +609,11 @@ C. Blue-fin Tuna
   <footer class="footer">
     <div>
       <h4>Edu Tools</h4>
-      <p class="muted">Piccoli strumenti didattici, sempre con te.</p>
+
     </div>
   </footer>
 
   <script src="./app.js"></script>
+  <script src="./extras.js"></script>
 </body>
 </html>
